@@ -27,14 +27,36 @@ type ClickHeartProps = {
 
 const MAX_PARTICLES = 120;
 const CLICK_DELAY = 60;
+const SPRITE_SIZE = 128;
+
+let cachedHeartSprite: HTMLCanvasElement | null = null;
+
+function getHeartSprite(): HTMLCanvasElement | null {
+  if (cachedHeartSprite) return cachedHeartSprite;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = SPRITE_SIZE;
+  canvas.height = SPRITE_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.font = `${Math.round(SPRITE_SIZE * 0.85)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('❤️', SPRITE_SIZE / 2, SPRITE_SIZE / 2);
+
+  cachedHeartSprite = canvas;
+  return cachedHeartSprite;
+}
 
 export default function ClickHeart({
   count = 5,
-  speedMin = 2,
-  speedMax = 4,
+  speedMin = 1,
+  speedMax = 2.2,
   sizeMin = 18,
   sizeMax = 28,
-  decay = 0.02,
+  decay = 0.014,
   className,
   children,
 }: ClickHeartProps) {
@@ -83,6 +105,12 @@ export default function ClickHeart({
         return;
       }
 
+      const sprite = getHeartSprite();
+      if (!sprite) {
+        isRunningRef.current = false;
+        return;
+      }
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const hearts = heartsRef.current;
@@ -97,14 +125,15 @@ export default function ClickHeart({
         p.y -= p.vy;
         p.x += Math.sin(p.phase + p.life * 10) * 1.5;
 
-        ctx.save();
-        ctx.globalAlpha = p.life;
-        ctx.translate(p.x, p.y);
-        ctx.font = `${p.size}px Arial`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("❤️", 0, 0);
-        ctx.restore();
+        const drawSize = p.size * 1.35;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.drawImage(
+          sprite,
+          p.x - drawSize / 2,
+          p.y - drawSize / 2,
+          drawSize,
+          drawSize
+        );
 
         hearts[writeIndex++] = p;
       }
