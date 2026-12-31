@@ -38,20 +38,46 @@ type ClickGhostProps = {
   children?: ReactNode;
 };
 
+const MAX_PARTICLES = 120;
+const CLICK_DELAY = 60;
+const SPRITE_SIZE = 128;
+
+let cachedGhostSprite: HTMLCanvasElement | null = null;
+
+function getGhostSprite(): HTMLCanvasElement | null {
+  if (cachedGhostSprite) return cachedGhostSprite;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = SPRITE_SIZE;
+  canvas.height = SPRITE_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.font = `${Math.round(SPRITE_SIZE * 0.85)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('👻', SPRITE_SIZE / 2, SPRITE_SIZE / 2);
+
+  cachedGhostSprite = canvas;
+  return cachedGhostSprite;
+}
+
 export default function ClickGhost({
   count = 6,
   scatter = 40,
   minSpeed = 1,
   maxSpeed = 3,
   size = 24,
-  wobble = 1.5,
-  decay = 0.015,
+  wobble = 1.3,
+  decay = 0.012,
   children,
 }: ClickGhostProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ghostsRef = useRef<Ghost[]>([]);
   const isRunningRef = useRef<boolean>(false);
   const animationIdRef = useRef<number | null>(null);
+  const lastClickRef = useRef<number>(0);
 
   // canvas is fixed full-viewport, so just sync size to window
   useEffect(() => {
@@ -86,26 +112,42 @@ export default function ClickGhost({
         return;
       }
 
+      const sprite = getGhostSprite();
+      if (!sprite) {
+        isRunningRef.current = false;
+        return;
+      }
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ghostsRef.current = ghostsRef.current.filter((p) => {
+      const ghosts = ghostsRef.current;
+      let writeIndex = 0;
+
+      for (let i = 0; i < ghosts.length; i++) {
+        const p = ghosts[i];
+
         p.life -= p.decay;
-        if (p.life <= 0) return false;
+        if (p.life <= 0) continue;
 
         p.y -= p.vy;
         p.x += Math.sin(p.phase + p.life * 10) * wobble;
 
-        ctx.filter = 'none';
-        ctx.font = `${p.size}px Arial`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('👻', p.x, p.y);
-        ctx.filter = 'none';
+        const drawSize = p.size * 1.35;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.drawImage(
+          sprite,
+          p.x - drawSize / 2,
+          p.y - drawSize / 2,
+          drawSize,
+          drawSize
+        );
 
-        return true;
-      });
+        ghosts[writeIndex++] = p;
+      }
 
+      ghosts.length = writeIndex;
       ctx.globalAlpha = 1;
+
       animationIdRef.current = requestAnimationFrame(draw);
     };
 
@@ -122,6 +164,14 @@ export default function ClickGhost({
 
   // click coordinates map directly to fixed canvas coords
   const handleClick = (e: React.MouseEvent) => {
+    const now = performance.now();
+    if (now - lastClickRef.current < CLICK_DELAY) return;
+    lastClickRef.current = now;
+
+    if (ghostsRef.current.length > MAX_PARTICLES) {
+      ghostsRef.current.splice(0, count);
+    }
+
     const x = e.clientX;
     const y = e.clientY;
     const PI2 = Math.PI * 2;
